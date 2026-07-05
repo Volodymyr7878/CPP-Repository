@@ -69,6 +69,12 @@ Frame parse_frame(char line[]) {
     const int field_count = split_line(line, fields, EXPECTED_FIELD_COUNT);
     (void)field_count;
 
+    if (field_count != EXPECTED_FIELD_COUNT) 
+    {
+        std::cerr << "error: invalid frame: expected " << EXPECTED_FIELD_COUNT << " fields, got " << field_count << '\n';
+        std::exit(1);  // Exit with error
+    }
+
     Frame frame{};
     frame.timestamp_ms = parse_long(fields[0]);
     frame.seq = parse_int(fields[1]);
@@ -81,7 +87,17 @@ Frame parse_frame(char line[]) {
 }
 
 double compute_frame_rate_hz(const Frame frames[], int frame_count) {
+    if (frame_count <= 1) 
+    {
+        return 0.0; // Cannot compute frame rate with less than 2 frames
+    }
+    
     const long elapsed_ms = frames[frame_count - 1].timestamp_ms - frames[0].timestamp_ms;
+
+    if (elapsed_ms == 0) 
+    {
+        return 0.0;  // Avoid division by zero
+    }
 
     return static_cast<double>((frame_count - 1) * 1000 / elapsed_ms);
 }
@@ -90,15 +106,28 @@ int read_frames(const char* path, Frame frames[], int max_frames) {
     std::ifstream input{path};
     if (!input) {
         std::cerr << "error: failed to open input file: " << path << '\n';
-        return 0;
+        return -1;
     }
 
     int frame_count = 0;
     char line[MAX_LINE_LENGTH];
+    int line_number = 0;
 
     while (input.getline(line, MAX_LINE_LENGTH)) {
+        ++line_number;
+
         if (line[0] == '\0') {
             continue;
+        }
+
+        char* fields[EXPECTED_FIELD_COUNT] = {};
+        const int field_count_check = split_line(line, fields, EXPECTED_FIELD_COUNT);
+
+        if (field_count_check != EXPECTED_FIELD_COUNT) {
+            std::cerr << "error: invalid frame at line " << line_number 
+                      << ": expected " << EXPECTED_FIELD_COUNT << " fields, got " 
+                      << field_count_check << '\n';
+            return -1;
         }
 
         if (frame_count < max_frames) {
